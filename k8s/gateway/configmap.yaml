@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: marketplace
+data:
+  nginx.conf: |
+    upstream auth { server auth:8000; }
+    upstream product { server product:8080; }
+    upstream order { server order:8001; }
+    upstream payment { server payment:8080; }
+    upstream notification { server notification:3000; }
+    upstream analytics { server analytics:8082; }
+    
+    server {
+        listen 80;
+        
+        location /auth/ { 
+            proxy_pass http://auth/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location /products/ { 
+            proxy_pass http://product/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location /orders/ { 
+            proxy_pass http://order/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location /payments/ { 
+            proxy_pass http://payment/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location /notify/ { 
+            proxy_pass http://notification/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location /metrics/ { 
+            proxy_pass http://analytics/; 
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        
+        add_header Access-Control-Allow-Origin *;
+        add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+        add_header Access-Control-Allow-Headers "Authorization, Content-Type";
+    }

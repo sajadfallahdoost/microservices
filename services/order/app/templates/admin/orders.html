@@ -1,0 +1,76 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Orders - Order Service Admin{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>All Orders</h2>
+    
+    <form method="get" action="/admin/orders" style="margin-bottom: 1.5rem;">
+        <div class="form-group" style="display: flex; gap: 1rem; align-items: end;">
+            <div style="flex: 1;">
+                <label>Filter by Status</label>
+                <select name="status">
+                    <option value="">All Statuses</option>
+                    {% for status in statuses %}
+                    <option value="{{ status }}" {% if status == current_status %}selected{% endif %}>{{ status|title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a href="/admin/orders" class="btn">Clear</a>
+            </div>
+        </div>
+    </form>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>User ID</th>
+                <th>Status</th>
+                <th>Total Amount</th>
+                <th>Items</th>
+                <th>Created At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in orders %}
+            <tr>
+                <td>{{ order.id[:8] }}...</td>
+                <td>{{ order.user_id }}</td>
+                <td><span class="badge badge-{{ order.status }}">{{ order.status }}</span></td>
+                <td>${{ "%.2f"|format(order.total_amount) }}</td>
+                <td>{{ order.items|length }} item(s)</td>
+                <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M:%S') if order.created_at else 'N/A' }}</td>
+                <td><a href="/admin/orders/{{ order.id }}" class="btn btn-primary">View</a></td>
+            </tr>
+            {% endfor %}
+            {% if not orders %}
+            <tr>
+                <td colspan="7" style="text-align: center; color: #999;">No orders found</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+    
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if current_page > 1 %}
+        <a href="?page={{ current_page - 1 }}{% if current_status %}&status={{ current_status }}{% endif %}">Previous</a>
+        {% endif %}
+        {% for page_num in range(1, total_pages + 1) %}
+        <a href="?page={{ page_num }}{% if current_status %}&status={{ current_status }}{% endif %}" {% if page_num == current_page %}class="active"{% endif %}>
+            {{ page_num }}
+        </a>
+        {% endfor %}
+        {% if current_page < total_pages %}
+        <a href="?page={{ current_page + 1 }}{% if current_status %}&status={{ current_status }}{% endif %}">Next</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

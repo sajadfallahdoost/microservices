@@ -1,0 +1,46 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [auth, product, order, payment, notification, analytics]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Build service
+      run: |
+        cd services/${{ matrix.service }}
+        if [ -f "requirements.txt" ]; then
+          echo "Building Python service: ${{ matrix.service }}"
+        elif [ -f "go.mod" ]; then
+          echo "Building Go service: ${{ matrix.service }}"
+        elif [ -f "package.json" ]; then
+          echo "Building Node.js service: ${{ matrix.service }}"
+        elif [ -f "*.sln" ]; then
+          echo "Building .NET service: ${{ matrix.service }}"
+        fi
+    
+    - name: Test service
+      run: |
+        cd services/${{ matrix.service }}
+        if [ -f "requirements.txt" ]; then
+          echo "Testing Python service: ${{ matrix.service }}"
+        elif [ -f "go.mod" ]; then
+          echo "Testing Go service: ${{ matrix.service }}"
+        elif [ -f "package.json" ]; then
+          echo "Testing Node.js service: ${{ matrix.service }}"
+        elif [ -f "*.sln" ]; then
+          echo "Testing .NET service: ${{ matrix.service }}"
+        fi

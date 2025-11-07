@@ -1,0 +1,58 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - "alert_rules.yml"
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'gateway'
+    static_configs:
+      - targets: ['gateway:80']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'auth-service'
+    static_configs:
+      - targets: ['auth:8000']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'product-service'
+    static_configs:
+      - targets: ['product:8080']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'order-service'
+    static_configs:
+      - targets: ['order:8001']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'payment-service'
+    static_configs:
+      - targets: ['payment:8080']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'notification-service'
+    static_configs:
+      - targets: ['notification:3000']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'analytics-service'
+    static_configs:
+      - targets: ['analytics:8082']
+    metrics_path: '/internal/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'rabbitmq'
+    static_configs:
+      - targets: ['rabbitmq:15692']
+    scrape_interval: 30s

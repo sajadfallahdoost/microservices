@@ -1,0 +1,40 @@
+name: Kubernetes Deploy
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up kubectl
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'v1.28.0'
+    
+    - name: Configure kubectl
+      run: |
+        echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > kubeconfig
+        export KUBECONFIG=kubeconfig
+    
+    - name: Deploy to Kubernetes
+      run: |
+        kubectl apply -f k8s/namespaces.yaml
+        kubectl apply -f k8s/gateway/
+        kubectl apply -f k8s/monitoring/
+        kubectl apply -f k8s/secrets/
+        
+        # Wait for deployments to be ready
+        kubectl rollout status deployment/gateway -n marketplace --timeout=300s
+        kubectl rollout status deployment/prometheus -n marketplace --timeout=300s
+        kubectl rollout status deployment/grafana -n marketplace --timeout=300s
+    
+    - name: Verify deployment
+      run: |
+        kubectl get pods -n marketplace
+        kubectl get services -n marketplace

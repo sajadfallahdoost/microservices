@@ -1,0 +1,80 @@
+{{define "content"}}
+{{if .message}}
+<div class="alert alert-success">{{.message}}</div>
+{{end}}
+
+<div class="card">
+    <h2>Product Details</h2>
+    <table>
+        <tr>
+            <th>ID</th>
+            <td>{{.product.ID.Hex}}</td>
+        </tr>
+        <tr>
+            <th>Name</th>
+            <td>{{.product.Name}}</td>
+        </tr>
+        <tr>
+            <th>Description</th>
+            <td>{{.product.Description}}</td>
+        </tr>
+        <tr>
+            <th>Category</th>
+            <td>{{.product.Category}}</td>
+        </tr>
+        <tr>
+            <th>Price</th>
+            <td><strong>${{printf "%.2f" .product.Price}}</strong></td>
+        </tr>
+        <tr>
+            <th>Inventory</th>
+            <td>
+                {{if lt .product.Inventory 10}}
+                <span class="badge badge-low">{{.product.Inventory}}</span>
+                {{else}}
+                <span class="badge badge-in-stock">{{.product.Inventory}}</span>
+                {{end}}
+            </td>
+        </tr>
+        <tr>
+            <th>Vendor ID</th>
+            <td>{{.product.VendorID}}</td>
+        </tr>
+        <tr>
+            <th>Created At</th>
+            <td>{{.product.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
+        </tr>
+        <tr>
+            <th>Updated At</th>
+            <td>{{.product.UpdatedAt.Format "2006-01-02 15:04:05"}}</td>
+        </tr>
+    </table>
+    
+    <h3>Update Product</h3>
+    <form method="post" action="/admin/products/{{.product.ID.Hex}}/update">
+        <div class="form-group">
+            <label>Name</label>
+            <input type="text" name="name" value="{{.product.Name}}" placeholder="Product name">
+        </div>
+        <div class="form-group">
+            <label>Description</label>
+            <textarea name="description" placeholder="Product description">{{.product.Description}}</textarea>
+        </div>
+        <div class="form-group">
+            <label>Price</label>
+            <input type="number" name="price" value="{{printf "%.2f" .product.Price}}" step="0.01" min="0" placeholder="0.00">
+        </div>
+        <div class="form-group">
+            <label>Category</label>
+            <input type="text" name="category" value="{{.product.Category}}" placeholder="Product category">
+        </div>
+        <div class="form-group">
+            <label>Inventory</label>
+            <input type="number" name="inventory" value="{{.product.Inventory}}" min="0" placeholder="0">
+        </div>
+        <button type="submit" class="btn btn-success">Update Product</button>
+        <a href="/admin/products" class="btn">Back to Products</a>
+    </form>
+</div>
+{{end}}
+

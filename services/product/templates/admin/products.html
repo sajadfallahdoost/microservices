@@ -1,0 +1,57 @@
+{{define "content"}}
+<div class="card">
+    <h2>All Products</h2>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Inventory</th>
+                <th>Vendor ID</th>
+                <th>Created</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .products}}
+            <tr>
+                <td>{{.ID.Hex}}</td>
+                <td>{{.Name}}</td>
+                <td>{{.Category}}</td>
+                <td>${{printf "%.2f" .Price}}</td>
+                <td>
+                    {{if lt .Inventory 10}}
+                    <span class="badge badge-low">{{.Inventory}}</span>
+                    {{else}}
+                    <span class="badge badge-in-stock">{{.Inventory}}</span>
+                    {{end}}
+                </td>
+                <td>{{.VendorID}}</td>
+                <td>{{.CreatedAt.Format "2006-01-02"}}</td>
+                <td><a href="/admin/products/{{.ID.Hex}}" class="btn btn-primary">View</a></td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="8" style="text-align: center; color: #999;">No products found</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    
+    {{if gt .total_pages 1}}
+    <div class="pagination">
+        {{if gt .current_page 1}}
+        <a href="?page={{sub .current_page 1}}">Previous</a>
+        {{end}}
+        <span>Page {{.current_page}} of {{.total_pages}}</span>
+        {{if lt .current_page .total_pages}}
+        <a href="?page={{add .current_page 1}}">Next</a>
+        {{end}}
+    </div>
+    {{end}}
+</div>
+{{end}}
+

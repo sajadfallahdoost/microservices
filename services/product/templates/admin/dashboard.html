@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>Total Products</h3>
+        <div class="value">{{.total_products}}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Total Inventory</h3>
+        <div class="value">{{.total_inventory}}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Total Value</h3>
+        <div class="value">${{printf "%.2f" .total_value}}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Low Stock Items</h3>
+        <div class="value">{{.low_stock_count}}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Categories</h3>
+        <div class="value">{{.categories}}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Recent Products</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Inventory</th>
+                <th>Vendor ID</th>
+                <th>Created</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .products}}
+            <tr>
+                <td>{{.Name}}</td>
+                <td>{{.Category}}</td>
+                <td>${{printf "%.2f" .Price}}</td>
+                <td>
+                    {{if lt .Inventory 10}}
+                    <span class="badge badge-low">{{.Inventory}}</span>
+                    {{else}}
+                    <span class="badge badge-in-stock">{{.Inventory}}</span>
+                    {{end}}
+                </td>
+                <td>{{.VendorID}}</td>
+                <td>{{.CreatedAt.Format "2006-01-02"}}</td>
+                <td><a href="/admin/products/{{.ID.Hex}}" class="btn btn-primary">View</a></td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="7" style="text-align: center; color: #999;">No products yet</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}

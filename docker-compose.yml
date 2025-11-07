@@ -1,0 +1,537 @@
+services:
+  # =============================================================================
+  # Gateway Service
+  # =============================================================================
+  gateway:
+    build: ./gateway
+    profiles: [gateway, all]
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    depends_on:
+      auth:
+        condition: service_healthy
+      product:
+        condition: service_started
+      order:
+        condition: service_started
+      payment:
+        condition: service_started
+      notification:
+        condition: service_started
+    environment:
+      - ENV=${ENV}
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =============================================================================
+  # Infrastructure Services
+  # =============================================================================
+  
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3-management
+    profiles: [infra, all]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Shared PostgreSQL for Auth (infra profile)
+  postgres-auth:
+    image: postgres:15
+    profiles: [infra]
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME:-authdb}
+      POSTGRES_USER: ${AUTH_DB_USER:-authuser}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-authpass}
+    volumes:
+      - pgdata-auth:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER:-authuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Shared PostgreSQL for Order (infra profile)
+  postgres-order:
+    image: postgres:15
+    profiles: [infra]
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_DB: ${ORDER_DB_NAME:-orderdb}
+      POSTGRES_USER: ${ORDER_DB_USER:-orderuser}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:-orderpass}
+    volumes:
+      - pgdata-order:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ORDER_DB_USER:-orderuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Shared PostgreSQL for Analytics (infra profile)
+  postgres-analytics:
+    image: postgres:15
+    profiles: [infra]
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_DB: ${ANALYTICS_DB_NAME:-analyticsdb}
+      POSTGRES_USER: ${ANALYTICS_DB_USER:-analyticsuser}
+      POSTGRES_PASSWORD: ${ANALYTICS_DB_PASSWORD:-analyticspass}
+    volumes:
+      - pgdata-analytics:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ANALYTICS_DB_USER:-analyticsuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Shared MongoDB (infra profile)
+  mongo:
+    image: mongo:6
+    profiles: [infra]
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${PRODUCT_MONGO_USER:-mongouser}
+      MONGO_INITDB_ROOT_PASSWORD: ${PRODUCT_MONGO_PASSWORD:-mongopass}
+    volumes:
+      - mongodata:/data/db
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Shared Redis (infra profile)
+  redis:
+    image: redis:7-alpine
+    profiles: [infra]
+    ports:
+      - "6379:6379"
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Shared Oracle (infra profile)
+  oracle:
+    image: gvenzl/oracle-xe:21-slim
+    profiles: [infra]
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-oraclepass}
+      APP_USER: ${ORACLE_USER:-oracleuser}
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD:-oraclepass}
+    ports:
+      - "1521:1521"
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: [monitoring, all]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./k8s/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    profiles: [monitoring, all]
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =============================================================================
+  # Microservices
+  # =============================================================================
+
+  # Auth Service (Django + PostgreSQL)
+  auth:
+    build: ./services/auth
+    profiles: [auth, all]
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_HOST=${AUTH_DB_HOST:-postgres-auth-auth}
+      - DATABASE_PORT=${AUTH_DB_PORT:-5432}
+      - DATABASE_NAME=${AUTH_DB_NAME:-authdb}
+      - DATABASE_USER=${AUTH_DB_USER:-authuser}
+      - DATABASE_PASSWORD=${AUTH_DB_PASSWORD:-authpass}
+      - JWT_SECRET=${AUTH_JWT_SECRET:-your-secret-key-change-in-production}
+      - DJANGO_SUPERUSER_USERNAME=${AUTH_SUPERUSER_USERNAME}
+      - DJANGO_SUPERUSER_EMAIL=${AUTH_SUPERUSER_EMAIL}
+      - DJANGO_SUPERUSER_PASSWORD=${AUTH_SUPERUSER_PASSWORD}
+    depends_on:
+      postgres-auth-auth:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/users/health/ || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  postgres-auth-auth:
+    image: postgres:15
+    profiles: [auth, all]
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME:-authdb}
+      POSTGRES_USER: ${AUTH_DB_USER:-authuser}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-authpass}
+    volumes:
+      - pgdata-auth:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER:-authuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Product Service (Go + MongoDB)
+  product:
+    build: ./services/product
+    profiles: [product, all]
+    ports:
+      - "8080:8080"
+    environment:
+      - MONGO_HOST=${PRODUCT_MONGO_HOST:-mongo-product}
+      - MONGO_PORT=${PRODUCT_MONGO_PORT:-27017}
+      - MONGO_DB=${PRODUCT_MONGO_DB:-productdb}
+      - MONGO_USER=${PRODUCT_MONGO_USER:-mongouser}
+      - MONGO_PASSWORD=${PRODUCT_MONGO_PASSWORD:-mongopass}
+    depends_on:
+      mongo-product:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8080/internal/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  mongo-product:
+    image: mongo:6
+    profiles: [product, all]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${PRODUCT_MONGO_USER:-mongouser}
+      MONGO_INITDB_ROOT_PASSWORD: ${PRODUCT_MONGO_PASSWORD:-mongopass}
+    volumes:
+      - mongodata:/data/db
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Order Service (FastAPI + PostgreSQL + Redis + RabbitMQ)
+  order:
+    build: ./services/order
+    profiles: [order, all]
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_HOST=${ORDER_DB_HOST:-postgres-order-order}
+      - DATABASE_PORT=${ORDER_DB_PORT:-5432}
+      - DATABASE_NAME=${ORDER_DB_NAME:-orderdb}
+      - DATABASE_USER=${ORDER_DB_USER:-orderuser}
+      - DATABASE_PASSWORD=${ORDER_DB_PASSWORD:-orderpass}
+      - REDIS_HOST=${REDIS_HOST:-redis-order}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - AMQP_URL=amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq-order:5672/
+    depends_on:
+      postgres-order-order:
+        condition: service_healthy
+      redis-order:
+        condition: service_healthy
+      rabbitmq-order:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8001/api/v1/internal/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  postgres-order-order:
+    image: postgres:15
+    profiles: [order, all]
+    environment:
+      POSTGRES_DB: ${ORDER_DB_NAME:-orderdb}
+      POSTGRES_USER: ${ORDER_DB_USER:-orderuser}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:-orderpass}
+    volumes:
+      - pgdata-order:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ORDER_DB_USER:-orderuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-order:
+    image: redis:7-alpine
+    profiles: [order, all]
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq-order:
+    image: rabbitmq:3-management
+    profiles: [order, all]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "15672:15672"
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Payment Service (C# ASP.NET + Oracle)
+  payment:
+    build: ./services/payment
+    profiles: [payment, all]
+    ports:
+      - "8083:8080"
+    environment:
+      - ORACLE_CONN=User Id=${ORACLE_USER:-oracleuser};Password=${ORACLE_PASSWORD:-oraclepass};Data Source=oracle-payment:1521/${ORACLE_SERVICE:-XEPDB1};
+    depends_on:
+      oracle-payment:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  oracle-payment:
+    image: gvenzl/oracle-xe:21-slim
+    profiles: [payment, all]
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-oraclepass}
+      APP_USER: ${ORACLE_USER:-oracleuser}
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD:-oraclepass}
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # Notification Service (Node.js + RabbitMQ)
+  notification:
+    build: ./services/notification
+    profiles: [notification, all]
+    ports:
+      - "8070:8070"
+    environment:
+      - AMQP_URL=amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq-notification:5672/
+      - SMTP_HOST=${NOTIFY_SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${NOTIFY_SMTP_PORT:-587}
+      - FROM_EMAIL=${NOTIFY_FROM:-noreply@example.com}
+    depends_on:
+      rabbitmq-notification:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8070/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  rabbitmq-notification:
+    image: rabbitmq:3-management
+    profiles: [notification, all]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Analytics Service (Go + PostgreSQL + RabbitMQ)
+  analytics:
+    build: ./services/analytics
+    profiles: [analytics, all]
+    ports:
+      - "8082:8082"
+    environment:
+      - DATABASE_HOST=${ANALYTICS_DB_HOST:-postgres-analytics-analytics}
+      - DATABASE_PORT=${ANALYTICS_DB_PORT:-5432}
+      - DATABASE_NAME=${ANALYTICS_DB_NAME:-analyticsdb}
+      - DATABASE_USER=${ANALYTICS_DB_USER:-analyticsuser}
+      - DATABASE_PASSWORD=${ANALYTICS_DB_PASSWORD:-analyticspass}
+      - AMQP_URL=amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq-analytics:5672/
+    depends_on:
+      postgres-analytics-analytics:
+        condition: service_healthy
+      rabbitmq-analytics:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8082/internal/health || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres-analytics-analytics:
+    image: postgres:15
+    profiles: [analytics, all]
+    environment:
+      POSTGRES_DB: ${ANALYTICS_DB_NAME:-analyticsdb}
+      POSTGRES_USER: ${ANALYTICS_DB_USER:-analyticsuser}
+      POSTGRES_PASSWORD: ${ANALYTICS_DB_PASSWORD:-analyticspass}
+    volumes:
+      - pgdata-analytics:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ANALYTICS_DB_USER:-analyticsuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq-analytics:
+    image: rabbitmq:3-management
+    profiles: [analytics, all]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    networks: [market]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Invoice Service (Django + PostgreSQL)
+  invoice:
+    build: ./services/invoice
+    profiles: [invoice, all]
+    ports:
+      - "8085:8085"
+    environment:
+      - DATABASE_HOST=${INVOICE_DB_HOST:-postgres-invoice-invoice}
+      - DATABASE_PORT=${INVOICE_DB_PORT:-5432}
+      - DATABASE_NAME=${INVOICE_DB_NAME:-invoicedb}
+      - DATABASE_USER=${INVOICE_DB_USER:-invoiceuser}
+      - DATABASE_PASSWORD=${INVOICE_DB_PASSWORD:-invoicepass}
+      - AUTH_SERVICE_URL=http://auth:8000
+      - ORDER_SERVICE_URL=http://order:8001
+      - PRODUCT_SERVICE_URL=http://product:8080
+      - DJANGO_SUPERUSER_USERNAME=${INVOICE_SUPERUSER_USERNAME}
+      - DJANGO_SUPERUSER_EMAIL=${INVOICE_SUPERUSER_EMAIL}
+      - DJANGO_SUPERUSER_PASSWORD=${INVOICE_SUPERUSER_PASSWORD}
+    depends_on:
+      postgres-invoice-invoice:
+        condition: service_healthy
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8085/api/health/ || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  postgres-invoice-invoice:
+    image: postgres:15
+    profiles: [invoice, all]
+    environment:
+      POSTGRES_DB: ${INVOICE_DB_NAME:-invoicedb}
+      POSTGRES_USER: ${INVOICE_DB_USER:-invoiceuser}
+      POSTGRES_PASSWORD: ${INVOICE_DB_PASSWORD:-invoicepass}
+    volumes:
+      - pgdata-invoice:/var/lib/postgresql/data
+    networks: [market]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${INVOICE_DB_USER:-invoiceuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  market:
+    driver: bridge
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  pgdata-auth:
+  pgdata-order:
+  pgdata-analytics:
+  pgdata-invoice:
+  mongodata:
+  prometheus-data:
+  grafana-data:

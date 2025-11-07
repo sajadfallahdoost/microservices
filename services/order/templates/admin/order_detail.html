@@ -1,0 +1,85 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Order {{ order.id[:8] }}... - Order Service Admin{% endblock %}
+
+{% block content %}
+{% if message %}
+<div class="alert alert-success">{{ message }}</div>
+{% endif %}
+
+<div class="card">
+    <h2>Order Details</h2>
+    <table>
+        <tr>
+            <th>Order ID</th>
+            <td>{{ order.id }}</td>
+        </tr>
+        <tr>
+            <th>User ID</th>
+            <td>{{ order.user_id }}</td>
+        </tr>
+        <tr>
+            <th>Status</th>
+            <td><span class="badge badge-{{ order.status }}">{{ order.status }}</span></td>
+        </tr>
+        <tr>
+            <th>Total Amount</th>
+            <td><strong>${{ "%.2f"|format(order.total_amount) }}</strong></td>
+        </tr>
+        <tr>
+            <th>Created At</th>
+            <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M:%S') if order.created_at else 'N/A' }}</td>
+        </tr>
+        <tr>
+            <th>Updated At</th>
+            <td>{{ order.updated_at.strftime('%Y-%m-%d %H:%M:%S') if order.updated_at else 'N/A' }}</td>
+        </tr>
+    </table>
+    
+    <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Order Items</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Product ID</th>
+                <th>Product Name</th>
+                <th>Quantity</th>
+                <th>Unit Price</th>
+                <th>Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in order.items %}
+            <tr>
+                <td>{{ item.product_id }}</td>
+                <td>{{ item.product_name }}</td>
+                <td>{{ item.quantity }}</td>
+                <td>${{ "%.2f"|format(item.unit_price) }}</td>
+                <td>${{ "%.2f"|format(item.quantity * item.unit_price) }}</td>
+            </tr>
+            {% endfor %}
+            {% if not order.items %}
+            <tr>
+                <td colspan="5" style="text-align: center; color: #999;">No items found</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+    
+    <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Update Order Status</h3>
+    <form method="post" action="/admin/orders/{{ order.id }}/status">
+        <div class="form-group">
+            <label>New Status</label>
+            <select name="status" required>
+                <option value="pending" {% if order.status == "pending" %}selected{% endif %}>Pending</option>
+                <option value="confirmed" {% if order.status == "confirmed" %}selected{% endif %}>Confirmed</option>
+                <option value="shipped" {% if order.status == "shipped" %}selected{% endif %}>Shipped</option>
+                <option value="delivered" {% if order.status == "delivered" %}selected{% endif %}>Delivered</option>
+                <option value="cancelled" {% if order.status == "cancelled" %}selected{% endif %}>Cancelled</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-success">Update Status</button>
+        <a href="/admin/orders" class="btn">Back to Orders</a>
+    </form>
+</div>
+{% endblock %}
+

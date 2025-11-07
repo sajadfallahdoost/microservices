@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Dashboard - Order Service Admin{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>Total Orders</h3>
+        <div class="value">{{ stats.total_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Pending</h3>
+        <div class="value">{{ stats.pending_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Confirmed</h3>
+        <div class="value">{{ stats.confirmed_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Shipped</h3>
+        <div class="value">{{ stats.shipped_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Delivered</h3>
+        <div class="value">{{ stats.delivered_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Cancelled</h3>
+        <div class="value">{{ stats.cancelled_orders }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Recent Orders</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>User ID</th>
+                <th>Status</th>
+                <th>Total Amount</th>
+                <th>Created At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in stats.recent_orders %}
+            <tr>
+                <td>{{ order.id[:8] }}...</td>
+                <td>{{ order.user_id }}</td>
+                <td><span class="badge badge-{{ order.status }}">{{ order.status }}</span></td>
+                <td>${{ "%.2f"|format(order.total_amount) }}</td>
+                <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M:%S') if order.created_at else 'N/A' }}</td>
+                <td><a href="/admin/orders/{{ order.id }}" class="btn btn-primary">View</a></td>
+            </tr>
+            {% endfor %}
+            {% if not stats.recent_orders %}
+            <tr>
+                <td colspan="6" style="text-align: center; color: #999;">No orders yet</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
